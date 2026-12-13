@@ -47,7 +47,8 @@ logger = logging.getLogger(__name__)
 ENV_CHANNEL_OVERRIDE = os.getenv('CS_SOD_SLACK_CHANNEL')   # set to a test channel for dry runs; unset in prod
 FORCE_RUN            = os.getenv('CS_SOD_FORCE_RUN') == '1'   # bypass the trigger-hour gate (manual/test runs)
 FALLBACK_CHANNEL     = 'C0B075CBPS7'                        # cs-associates
-CONFIG_QUERY_ID      = 40628                                # Redash: "[CS] SOD Count config"
+CONFIG_QUERY_ID      = 40628                                # (legacy; config now in the JSON below)
+CONFIG_PATH          = 'cs_reports/cs_sod_counts.json'      # channel_id / secret_name / sections (edit JSON, no code push)
 TRINITY_MCP_URL      = 'https://trinity-base.int.apis.emergentagent.com/api/mcp/'   # base URL lives in code
 TRINITY_UI_URL       = 'https://trinity-base.int.apis.emergentagent.com'   # ticket-link base (built in code from bucket_id; config 'link' column ignored)
 COUNT_STATUSES       = ('open',)                            # value per bucket = sum of these (open tickets only)
@@ -155,20 +156,19 @@ def run_cs_sod_counts(**context):
     logger.info('CS SOD COUNT')
     logger.info('=' * 60)
 
-    rows = redash_run(CONFIG_QUERY_ID)
+    from utils.paths import read_config
+    from utils.secrets import get_secret
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('%s disabled via config, skipping', CONFIG_PATH); return
+    rows = cfg.get('sections') or []
     if not rows:
-        logger.info('SOD: config query returned no rows')
+        logger.info('SOD: config has no sections')
         return
-    rows.sort(key=lambda r: r.get('line_order', 0))
-    channel = ENV_CHANNEL_OVERRIDE or rows[0].get('channel_id') or FALLBACK_CHANNEL
-    api_key = rows[0].get('trinity_api_key')
-
-    # [0] trigger-hour gate (config-driven): DAG ticks hourly, fires only on the configured IST hours
-    hours = {int(h.strip()) for h in (rows[0].get('trigger_hours') or '').split(',') if h.strip()}
-    now_hour = pendulum.now('Asia/Kolkata').hour
-    if not FORCE_RUN and hours and now_hour not in hours:
-        logger.info('SOD: hour %d not in trigger_hours %s -> skip', now_hour, sorted(hours))
-        return
+    for i, r in enumerate(rows):
+        r.setdefault('line_order', i)   # section order = line_order (fires on native schedule now)
+    channel = ENV_CHANNEL_OVERRIDE or cfg.get('channel_id') or FALLBACK_CHANNEL
+    api_key = get_secret(cfg['secret_name'])   # Trinity MCP key from Secret Manager
 
     # [1] live counts per bucket from Trinity (open only)
     mcp = TrinityMCP(TRINITY_MCP_URL, api_key)
@@ -245,7 +245,7 @@ dag = DAG(
     'cs_sod_counts_slack',
     default_args=default_args,
     description='Post SOD Count (live Trinity bucket counts) to cs-associates; buckets configured in Redash',
-    schedule_interval='0 * * * *',    # hourly IST; the task fires only on config trigger_hours (default 6,11,16,21)
+    schedule_interval='0 6,11,16,21 * * *',    # native IST fire hours (was hourly tick + config trigger-hour gate)
     catchup=False,
     is_paused_upon_creation=True,     # posts to cs-associates; unpause after validation
     tags=['slack', 'trinity', 'sod', 'cs_reports', 'cs_team'],
