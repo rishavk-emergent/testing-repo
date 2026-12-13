@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 # ==================== CONFIG ====================
 SLACK_CHANNEL  = os.getenv('CS_SHIFT_REPORT_SLACK_CHANNEL', 'C0B075CBPS7')  # cs-associates (override via env for tests)
 SHIFT_QUERY_ID = 37455  # combined daily+weekly query (rows tagged by mode); edit shift_config there
+CONFIG_PATH    = 'cs_reports/cs_shift_report.json'  # channel_id / shift_query_id (edit JSON, no code push)
 
 # ==================== EMBEDDED FONT (base64, DejaVu - reused from cs_report) ====================
 import base64
@@ -232,23 +233,29 @@ def _period_label(mode):
     return now.subtract(days=1).format('DD/MM/YYYY')
 
 def run_shift_report(mode, **context):
+    from utils.paths import read_config
     from utils.slack import RedashClient
     from utils.slack.slack_config import REDASH_API_KEY, REDASH_BASE_URL, SLACK_BOT_TOKEN_ALERTS as SLACK_TOKEN
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('%s disabled via config, skipping', CONFIG_PATH); return
+    channel = os.getenv('CS_SHIFT_REPORT_SLACK_CHANNEL') or cfg.get('channel_id') or SLACK_CHANNEL
+    qid     = int(cfg.get('shift_query_id') or SHIFT_QUERY_ID)
     redash = RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL)
-    rows = redash.fetch_query_results(query_id=SHIFT_QUERY_ID, max_retries=3)
+    rows = redash.fetch_query_results(query_id=qid, max_retries=3)
     if not rows:
-        raise Exception('Redash query %s returned no rows' % SHIFT_QUERY_ID)
+        raise Exception('Redash query %s returned no rows' % qid)
     rows = [r for r in rows if r.get('mode') == mode]   # combined query: keep this mode's rows
     if not rows:
-        raise Exception('no %s rows from query %s' % (mode, SHIFT_QUERY_ID))
+        raise Exception('no %s rows from query %s' % (mode, qid))
     period = _period_label(mode)
     images = [('L1 Shift Report', render_tier(rows, 'L1', mode, period)),
               ('L2 Full Stack Shift Report', render_tier(rows, 'L2 Full Stack', mode, period)),
               ('L2 Expo Shift Report', render_tier(rows, 'L2 Expo', mode, period))]
     head = 'WEEKLY' if mode == 'weekly' else 'DAILY'
     caption = ':bar_chart: *L1/L2 Shift Report - %s - %s*' % (head, period)
-    slack_upload_v2(SLACK_TOKEN, SLACK_CHANNEL, images, caption)
-    logger.info('shift report %s posted to %s', mode, SLACK_CHANNEL)
+    slack_upload_v2(SLACK_TOKEN, channel, images, caption)
+    logger.info('shift report %s posted to %s', mode, channel)
 
 # ==================== DAGS ====================
 _default_args = {
