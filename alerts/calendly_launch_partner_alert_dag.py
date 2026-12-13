@@ -34,7 +34,8 @@ from utils.slack.slack_config import REDASH_API_KEY, REDASH_BASE_URL, SLACK_BOT_
 
 logger = logging.getLogger(__name__)
 
-CONFIG_QUERY_ID = 45406
+CONFIG_QUERY_ID = 45406  # (legacy; config now in the JSON below)
+CONFIG_PATH = 'calendly/calendly_launch_partner_alert.json'   # channel/event/org/lead + secret_name (edit JSON, no code push)
 STATE_VAR = 'CALENDLY_LPD_STATE'
 ENV_CHANNEL = os.getenv('CAL_LPD_SLACK_CHANNEL')
 SEED_WATERMARK = os.getenv('CAL_LPD_SEED_WATERMARK')
@@ -155,11 +156,14 @@ def _fmt_alert(ev, invitees, lead_minutes, now):
 
 # ==================== TASK ====================
 def run_lpd_alert(**context):
-    redash = RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL)
-    cfg = (redash.fetch_query_results(query_id=CONFIG_QUERY_ID, max_retries=3) or [{}])[0]
+    from utils.paths import read_config
+    from utils.secrets import get_secret
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('[cal_lpd] disabled via config -> skip'); return
     if str(cfg.get('poll_enabled', True)).lower() in ('false', '0', 'no', ''):
         logger.info('[cal_lpd] poll_enabled false -> skip'); return
-    token = cfg['calendly_token']; et = cfg['event_type_uri']; org = cfg['org_uri']
+    token = get_secret(cfg['secret_name']); et = cfg['event_type_uri']; org = cfg['org_uri']
     channel = ENV_CHANNEL or cfg['channel_id']
     try:
         lead = int(cfg.get('lead_minutes', 0))
