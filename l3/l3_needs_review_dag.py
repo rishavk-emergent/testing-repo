@@ -4,27 +4,20 @@ L3 Needs Review Tickets — Slack DAG (twice daily, IST)
 Standalone DAG: twice a day it posts the currently OPEN/PENDING tickets at level L3
 tagged `needs_review` as a single flat list (oldest first) to Slack.
 
-CONFIG LIVES IN REDASH (edit there, no code push):
-  - Data   #43946  [L3 Needs Review] data   -> date / ticket_number / ticket_url / status
-           (the L3 + OPEN/PENDING + needs_review-tag filter that used to be inline here;
-            needs_review tag _id = '6a1e3f824898b62618ffd100')
-  - Config #43945  [L3 Needs Review] config -> channel_id, trigger_hours
-           channel_id     = Slack channel to post to (default #daily-report-l3-escalations)
-           trigger_hours  = CSV of IST hours to fire (e.g. '11,23')
+SETTINGS live in a JSON config file (no Redash *config* query anymore — migrated off #43945):
+  - Config  data/config/l3_reports/l3_needs_review.json -> channel_id (+ enabled)
+  - Data    Redash #43946  [L3 Needs Review] data -> date / ticket_number / ticket_url / status
+            (the L3 + OPEN/PENDING + needs_review-tag filter; needs_review tag _id = '6a1e3f824898b62618ffd100')
 
-Schedule: Airflow ticks HOURLY at :30 ('30 * * * *' IST). The task fires only when the
-current IST hour is in trigger_hours -> so '11,23' reproduces 11:30 AM / 11:30 PM IST.
-Change the fire hours or the channel in Redash #43945; change the ticket filter in #43946.
-No code push needed for any of those.
+Schedule: the DAG's own schedule_interval fires 11:30 AM / 11:30 PM IST ('30 11,23 * * *') — no more
+hourly tick + in-task trigger-hour gate. Change the channel in the JSON; change the ticket filter in #43946.
 
-Env overrides (tests): L3_NEEDS_REVIEW_SLACK_CHANNEL redirects the channel;
-L3_NEEDS_REVIEW_FORCE_RUN=1 bypasses the trigger-hour gate.
+Env override (tests): L3_NEEDS_REVIEW_SLACK_CHANNEL redirects the channel.
 
 Data source: trinity_database.v_tickets (real-time Trinity view in BigQuery), read via Redash.
 Output: one Slack message — each ticket shown with date, age, Trinity link, status.
 On a Redash failure the task posts NOTHING and raises (Airflow retries); a genuine zero-ticket
-day still posts the "0 needs review" all-clear. See the [2] Data block for how the two are told
-apart (the data query always returns >=1 row).
+day still posts the "0 needs review" all-clear (the data query always returns >=1 row).
 """
 
 from datetime import datetime, timedelta, timezone
@@ -38,6 +31,7 @@ from airflow.operators.python import PythonOperator
 logger = logging.getLogger(__name__)
 
 # ==================== CONFIG ====================
+from utils.paths import read_config
 from utils.slack import RedashClient
 from utils.slack.slack_config import (
     REDASH_API_KEY,
@@ -46,16 +40,12 @@ from utils.slack.slack_config import (
 )
 from utils.slack.slack_client import SlackNotifier
 
-# Redash queries (all editable knobs live here — no code push):
-DATA_QUERY_ID   = 43946   # [L3 Needs Review] data   -> ticket rows
-CONFIG_QUERY_ID = 43945   # [L3 Needs Review] config -> channel_id, trigger_hours
+# Data query stays in Redash (editable, no code push). Settings come from the JSON config.
+DATA_QUERY_ID = 43946   # [L3 Needs Review] data -> ticket rows
+CONFIG_PATH   = 'l3_reports/l3_needs_review.json'   # channel_id (+ enabled)
 
-DEFAULT_CHANNEL_ID = 'C0B4CHB1PRD'  # #daily-report-l3-escalations (fallback if config unreadable)
-DEFAULT_TRIGGER_HOURS = '11,23'     # IST hours to fire (fallback)
-
-# env overrides (tests): redirect channel / bypass the trigger-hour gate
-ENV_CHANNEL = os.getenv('L3_NEEDS_REVIEW_SLACK_CHANNEL')
-FORCE_RUN   = os.getenv('L3_NEEDS_REVIEW_FORCE_RUN') == '1'
+DEFAULT_CHANNEL_ID = 'C0B4CHB1PRD'  # #daily-report-l3-escalations (fallback if config lacks channel)
+ENV_CHANNEL = os.getenv('L3_NEEDS_REVIEW_SLACK_CHANNEL')   # test override; unset in prod
 
 # Trinity bucket the message header links to (live needs-review view)
 TRINITY_BUCKET_URL = 'https://trinity-base.int.apis.emergentagent.com/tickets?bucket=6a1ee9ad5ad901b459b740b0'
@@ -138,37 +128,27 @@ def build_slack_message(rows: list) -> tuple:
 
 def run_l3_needs_review_to_slack(**context):
     """
-    1. Read config (channel + trigger_hours) from Redash #43945; gate on the IST hour.
+    1. Read channel from the JSON config.
     2. Fetch needs_review OPEN/PENDING L3 tickets from Redash #43946.
     3. Build a single flat-list Slack message and post it via SlackNotifier.
+    Timing is the DAG's schedule_interval (11:30 / 23:30 IST) — no in-task gate.
     """
     logger.info("=" * 60)
     logger.info("L3 NEEDS REVIEW: QUERY & PUSH TO SLACK")
     logger.info("=" * 60)
 
+    cfg = read_config(CONFIG_PATH)   # raises if missing (never a silent no-op)
+    if not cfg.get('enabled', True):
+        logger.info("%s disabled via config, skipping", CONFIG_PATH)
+        return
+    channel = ENV_CHANNEL or cfg.get('channel_id') or DEFAULT_CHANNEL_ID
+    logger.info("channel=%s (config %s)", channel, CONFIG_PATH)
+
     redash = RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL)
 
-    # [1] Config + trigger gate. Config uses defaults on failure (not raise) so a Redash blip
-    # on a NON-trigger hourly tick just skips quietly instead of flooding Airflow with retries;
-    # if Redash is truly down at a trigger hour, the [2] data fetch below fails and raises anyway.
-    cfg = (redash.fetch_query_results(query_id=CONFIG_QUERY_ID, max_retries=3) or [{}])[0]
-    channel = ENV_CHANNEL or cfg.get('channel_id') or DEFAULT_CHANNEL_ID
-    try:
-        hours = {int(str(h).strip()) for h in str(cfg.get('trigger_hours') or DEFAULT_TRIGGER_HOURS).split(',') if str(h).strip() != ''}
-    except (TypeError, ValueError):
-        hours = {int(h) for h in DEFAULT_TRIGGER_HOURS.split(',')}
-
-    now_ist = pendulum.now('Asia/Kolkata')
-    if not FORCE_RUN and now_ist.hour not in hours:
-        logger.info("L3 needs review: IST hour %d not in trigger_hours %s -> skip", now_ist.hour, sorted(hours))
-        return
-    logger.info("[gate] hour=%d trigger_hours=%s force=%s channel=%s", now_ist.hour, sorted(hours), FORCE_RUN, channel)
-
-    # [2] Data. RedashClient returns None on a hard failure (it never raises). On failure we
-    # post NOTHING and raise so Airflow retries -- never a false "0 needs review" all-clear.
-    # #43946 always returns >=1 row (single-row anchor), so None here unambiguously means the
-    # fetch failed, not that there are zero tickets (a genuine empty day is one all-NULL row,
-    # which build_slack_message drops on the OPEN/PENDING status check -> "0 needs review").
+    # Data. RedashClient returns None on a hard failure (it never raises). On failure we post
+    # NOTHING and raise so Airflow retries -- never a false "0 needs review" all-clear. #43946
+    # always returns >=1 row, so None here unambiguously means the fetch failed, not zero tickets.
     logger.info("[1] Fetching needs_review tickets from Redash #%d...", DATA_QUERY_ID)
     rows = redash.fetch_query_results(query_id=DATA_QUERY_ID, max_retries=3)
     if rows is None:
@@ -176,7 +156,6 @@ def run_l3_needs_review_to_slack(**context):
         raise RuntimeError(f"Redash data fetch failed for query #{DATA_QUERY_ID}")
     logger.info("      ✓ Got %d rows", len(rows))
 
-    # [3] Build + post
     logger.info("[2] Building Slack message...")
     message, total = build_slack_message(rows)
 
@@ -207,10 +186,10 @@ default_args = {
 dag = DAG(
     'l3_needs_review_slack',
     default_args=default_args,
-    description='Post L3 needs-review OPEN/PENDING tickets to Slack; channel + fire hours from Redash #43945, data from #43946',
-    schedule_interval='30 * * * *',  # hourly tick at :30 IST; task self-gates on config trigger_hours
+    description='Post L3 needs-review OPEN/PENDING tickets to Slack; channel from data/config/l3_reports/l3_needs_review.json, data from Redash #43946',
+    schedule_interval='30 11,23 * * *',  # 11:30 AM / 11:30 PM IST
     catchup=False,
-    is_paused_upon_creation=False,  # deploy active so it fires on the next scheduled tick
+    is_paused_upon_creation=False,
     tags=['slack', 'trinity', 'l3', 'needs_review', 'reporting', 'cs_team'],
 )
 
