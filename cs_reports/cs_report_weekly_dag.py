@@ -20,6 +20,7 @@ MODE = 'weekly'
 SLACK_CHANNEL = os.getenv('CS_REPORT_SLACK_CHANNEL', 'C0B075CBPS7')
 
 CS_REPORT_QUERY_ID = 37498  # [CS] Customer Success Report daily+weekly payload (edit in Redash)
+CONFIG_PATH = 'cs_reports/cs_report_weekly.json'  # channel_id / payload_query_id / mode (edit JSON, no code push)
 
 # ===== CS Success Report renderer (pure Python: Pillow -> PNG -> Slack) =====
 # Shared, self-contained block embedded verbatim into both DAG files.
@@ -358,18 +359,28 @@ def slack_upload_v2(token, channel, images, comment):
 
 
 def run_cs_report(**context):
+    # config (channel / payload query / mode) from the JSON file; edit the JSON, no code push.
+    # precedence: env override > config file > built-in default.
+    from utils.paths import read_config
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('%s disabled via config, skipping', CONFIG_PATH); return
+    channel = os.getenv('CS_REPORT_SLACK_CHANNEL') or cfg.get('channel_id') or SLACK_CHANNEL
+    mode    = cfg.get('mode') or MODE
+    qid     = int(cfg.get('payload_query_id') or CS_REPORT_QUERY_ID)
+
     redash = RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL)
-    rows = redash.fetch_query_results(query_id=CS_REPORT_QUERY_ID, max_retries=3)
+    rows = redash.fetch_query_results(query_id=qid, max_retries=3)
     if not rows:
-        raise Exception('Redash query %s returned no rows' % CS_REPORT_QUERY_ID)
-    row = next((r for r in rows if r.get('mode') == MODE), None)
+        raise Exception('Redash query %s returned no rows' % qid)
+    row = next((r for r in rows if r.get('mode') == mode), None)
     if row is None:
-        raise Exception('no %s payload row from query %s' % (MODE, CS_REPORT_QUERY_ID))
+        raise Exception('no %s payload row from query %s' % (mode, qid))
     payload = row['payload']
-    images = render_report(payload, MODE)
-    caption = report_caption(payload, MODE)
-    slack_upload_v2(SLACK_TOKEN, SLACK_CHANNEL, images, caption)
-    logger.info('CS report %s posted to %s', MODE, SLACK_CHANNEL)
+    images = render_report(payload, mode)
+    caption = report_caption(payload, mode)
+    slack_upload_v2(SLACK_TOKEN, channel, images, caption)
+    logger.info('CS report %s posted to %s', mode, channel)
 
 default_args = {
     'owner': 'cs_team', 'depends_on_past': False,
