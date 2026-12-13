@@ -1,0 +1,6 @@
+{
+  "_doc": "Config for the l3_eod_report DAG (daily L3 EOD escalations summary to #daily-report-l3-escalations). The generic poster shell reads channel_id + message_query_id and posts whatever the Redash query message_query_id returns in its `message` column. Fire time (23:30 IST daily) now lives in the DAG's schedule_interval, not here. No secret.",
+  "enabled": true,
+  "channel_id": "C0B4CHB1PRD",
+  "message_query_id": 47195
+}
