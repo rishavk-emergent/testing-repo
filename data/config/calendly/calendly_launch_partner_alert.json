@@ -1,0 +1,11 @@
+{
+  "_doc": "TEST config for calendly_launch_partner_alert DAG. Poll DAG: ticks frequently, lead_minutes/booking gate alerts. secret_name -> Secret Manager (Calendly PAT).",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "secret_name": "CALENDLY_API_TOKEN",
+  "event_label": "Launch Partner Deployment",
+  "event_type_uri": "https://api.calendly.com/event_types/4fa11064-950a-49b9-98e5-6d489d811c01",
+  "org_uri": "https://api.calendly.com/organizations/a3337fe7-44c3-4a72-a688-32c77bee03ca",
+  "lead_minutes": 0,
+  "poll_enabled": true
+}

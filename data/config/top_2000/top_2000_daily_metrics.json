@@ -1,0 +1,9 @@
+{
+  "_doc": "TEST config for top_2000_daily_metrics DAG (8-day rollup). Fire (03:30 IST) already native. Thresholds gate the alert lines.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "metrics_query_id": 42607,
+  "closed_threshold": 10,
+  "sla10_threshold": 10,
+  "pending48_threshold": 5
+}

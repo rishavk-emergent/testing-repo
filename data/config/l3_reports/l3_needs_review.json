@@ -1,0 +1,5 @@
+{
+  "_doc": "TEST config for l3_needs_review DAG. Fire hours (11,23 IST) move to schedule_interval.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC"
+}

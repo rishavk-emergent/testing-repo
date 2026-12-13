@@ -1,0 +1,6 @@
+{
+  "_doc": "TEST config for l3_morning_report DAG (daily 11:30 IST L3 morning summary). Fire time in schedule_interval.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "message_query_id": 47886
+}

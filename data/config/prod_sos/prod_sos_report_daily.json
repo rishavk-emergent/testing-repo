@@ -1,0 +1,5 @@
+{
+  "_doc": "TEST config for prod_sos_report_daily DAG. Fire (10:00 IST) -> schedule_interval. Weekly variant is out of scope (not required).",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC"
+}

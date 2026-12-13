@@ -1,0 +1,64 @@
+{
+  "_doc": "TEST config for cs_sod_counts DAG. Trinity MCP ticket_counts per bucket. secret_name -> Secret Manager (value supplied from test-credentials.env during staging). Fire hours (0,3,..21 IST) -> schedule_interval. sections = the Slack message layout.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "secret_name": "TRINITY_MCP_API_KEY",
+  "sections": [
+    {
+      "label": "All",
+      "type": "sum",
+      "bucket_id": null,
+      "indent": 0,
+      "link": "https://trinity-base.internal.emergent.host/tickets",
+      "sum_members": "L1,L2,Expo,L3 needs review,Real Legal Escalation"
+    },
+    {
+      "label": "L1",
+      "type": "bucket",
+      "bucket_id": "6a0c7b1190a92388cb30d50c",
+      "indent": 1,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a0c7b1190a92388cb30d50c",
+      "sum_members": null
+    },
+    {
+      "label": "L2",
+      "type": "bucket",
+      "bucket_id": "6a0c7bd290a92388cb30d53c",
+      "indent": 1,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a0c7bd290a92388cb30d53c",
+      "sum_members": null
+    },
+    {
+      "label": "Expo",
+      "type": "bucket",
+      "bucket_id": "6a2c4c5b475d4c85de8d5495",
+      "indent": 1,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a2c4c5b475d4c85de8d5495",
+      "sum_members": null
+    },
+    {
+      "label": "L3 needs review",
+      "type": "bucket",
+      "bucket_id": "6a1ee9ad5ad901b459b740b0",
+      "indent": 1,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a1ee9ad5ad901b459b740b0",
+      "sum_members": null
+    },
+    {
+      "label": "Real Legal Escalation",
+      "type": "bucket",
+      "bucket_id": "6a4fe810e37ad136b5874127",
+      "indent": 1,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a4fe810e37ad136b5874127",
+      "sum_members": null
+    },
+    {
+      "label": "L3 real",
+      "type": "bucket",
+      "bucket_id": "6a1ee9695ad901b459b74089",
+      "indent": 0,
+      "link": "https://trinity-base.internal.emergent.host/tickets?bucket=6a1ee9695ad901b459b74089",
+      "sum_members": null
+    }
+  ]
+}

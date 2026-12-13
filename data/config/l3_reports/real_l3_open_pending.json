@@ -1,0 +1,6 @@
+{
+  "_doc": "TEST config for real_l3_open_pending DAG. main_channel_id = tagged teams; untagged_channel_id = Team Untagged. Both point at test channel for staging.",
+  "enabled": true,
+  "main_channel_id": "C0B4J9RBWDC",
+  "untagged_channel_id": "C0B4J9RBWDC"
+}

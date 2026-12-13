@@ -1,0 +1,7 @@
+{
+  "_doc": "TEST config for radio_silence_ticket_alert DAG. Poll DAG: ticks frequently, per-entity cooldown gates re-alerts. master_title is the daily master message text.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "cooldown_hours": 24,
+  "master_title": ":satellite: *Radio Silence & Multi-Ticket Alerts*"
+}

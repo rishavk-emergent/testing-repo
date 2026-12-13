@@ -1,0 +1,6 @@
+{
+  "_doc": "TEST config for l3_weekly_report DAG (Sunday L3 weekly summary). Fire time (Sun 23:30 IST) in schedule_interval.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "message_query_id": 47573
+}

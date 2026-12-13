@@ -1,0 +1,7 @@
+{
+  "_doc": "TEST config for cs_report_daily DAG. payload_query_id = Redash daily+weekly payload; mode picks the daily row. Fire (11:00 IST) in schedule_interval.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "payload_query_id": 37498,
+  "mode": "daily"
+}

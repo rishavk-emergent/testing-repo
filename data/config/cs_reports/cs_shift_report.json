@@ -1,0 +1,6 @@
+{
+  "_doc": "TEST config for cs_shift_report DAG (daily + weekly fire in the one file). shift_query_id = combined daily+weekly shift query.",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "shift_query_id": 37455
+}

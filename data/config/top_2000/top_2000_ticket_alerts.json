@@ -1,0 +1,52 @@
+{
+  "_doc": "TEST config for top_2000_ticket_alerts DAG (hybrid Trinity-MCP + BQ). secret_name -> Secret Manager. OPEN alert (every 2h) + PENDING alert (daily 9:00) -> schedule_interval(s). buckets = per-bucket sourcing/SLA; dedupe by precedence (low wins).",
+  "enabled": true,
+  "channel_id": "C0B4J9RBWDC",
+  "channel_tag": "",
+  "secret_name": "TRINITY_MCP_API_KEY",
+  "enrichment_query_id": 42777,
+  "inline_rows": 30,
+  "pending_idle_hours": 48,
+  "buckets": [
+    {
+      "label": "L3 real",
+      "precedence": 1,
+      "sla_hours": 24,
+      "open_bucket_id": "6a1ee9695ad901b459b74089",
+      "pending_level": "L3",
+      "pending_tags": null
+    },
+    {
+      "label": "L3 needs review",
+      "precedence": 2,
+      "sla_hours": 24,
+      "open_bucket_id": "6a1ee9ad5ad901b459b740b0",
+      "pending_level": "L3",
+      "pending_tags": null
+    },
+    {
+      "label": "Expo",
+      "precedence": 3,
+      "sla_hours": 7,
+      "open_bucket_id": "6a2c4c5b475d4c85de8d5495",
+      "pending_level": null,
+      "pending_tags": "expo,mobile app"
+    },
+    {
+      "label": "L2",
+      "precedence": 4,
+      "sla_hours": 5,
+      "open_bucket_id": "6a0c7bd290a92388cb30d53c",
+      "pending_level": "L2",
+      "pending_tags": null
+    },
+    {
+      "label": "L1",
+      "precedence": 5,
+      "sla_hours": 5,
+      "open_bucket_id": "6a0c7b1190a92388cb30d50c",
+      "pending_level": "L1",
+      "pending_tags": null
+    }
+  ]
+}
