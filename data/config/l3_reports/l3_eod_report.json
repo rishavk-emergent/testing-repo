@@ -1,6 +1,6 @@
 {
-  "_doc": "TEST config for l3_eod_report DAG (daily L3 EOD summary). Poster shell reads channel_id + message_query_id; message built by Redash query. Fire time (23:30 IST) lives in schedule_interval.",
+  "_doc": "TEST config for l3_eod_report DAG (daily 23:30 IST L3 EOD summary; prod channel #daily-report-l3-escalations). Poster shell reads channel_id + message_query_id; Slack text built entirely by Redash message query 47886 (shared with l3_morning_report). Fire time lives in schedule_interval. No secret.",
   "enabled": true,
   "channel_id": "C0B4J9RBWDC",
-  "message_query_id": 47195
+  "message_query_id": 47886
 }
