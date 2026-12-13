@@ -48,5 +48,22 @@
       "pending_level": "L1",
       "pending_tags": null
     }
+  ],
+  "open_trigger_hours": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    20,
+    22
+  ],
+  "pending_trigger_hours": [
+    9
   ]
 }
