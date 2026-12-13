@@ -34,7 +34,8 @@ from utils.slack.slack_config import SLACK_BOT_TOKEN_ALERTS as SLACK_TOKEN, REDA
 logger = logging.getLogger(__name__)
 
 QUERY_ID        = 43974   # payload: daily+weekly x seg (Overall/OW/Human) (+ trend + prev)
-CONFIG_QUERY_ID = 43978   # channel + trigger schedule
+CONFIG_QUERY_ID = 43978   # (legacy; config now in the JSON below)
+CONFIG_PATH     = 'prod_sos/prod_sos_report_daily.json'   # channel_id (edit JSON, no code push)
 ENV_CHANNEL     = os.getenv('PROD_SOS_REPORT_SLACK_CHANNEL')   # test override; prod uses config
 FORCE_RUN       = os.getenv('PROD_SOS_FORCE_RUN') == '1'       # bypass the trigger gate (manual/test)
 
@@ -231,17 +232,13 @@ def slack_upload_v2(token, channel, images, comment):
 
 # ==================== TASK ====================
 def run_ps_report(mode='daily', **context):
+    from utils.paths import read_config
     redash=RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL)
-    cfg=(redash.fetch_query_results(query_id=CONFIG_QUERY_ID, max_retries=3) or [{}])[0]
-    channel=ENV_CHANNEL or cfg.get('weekly_channel_id' if mode=='weekly' else 'daily_channel_id') or cfg.get('channel_id') or 'C0B4J9RBWDC'
+    cfg=read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('%s disabled via config, skipping', CONFIG_PATH); return
+    channel=ENV_CHANNEL or cfg.get('channel_id') or 'C0B4J9RBWDC'
     now=pendulum.now('Asia/Kolkata')
-    if not FORCE_RUN:
-        try: th=int(cfg.get('trigger_hour',10))
-        except Exception: th=10
-        if now.hour!=th:
-            logger.info('Prod SOS %s: hour %d != trigger_hour %d -> skip', mode, now.hour, th); return
-        if mode=='weekly' and now.format('dddd').lower()!=str(cfg.get('weekly_day','monday')).strip().lower():
-            logger.info('Prod SOS weekly: %s != weekly_day %s -> skip', now.format('dddd'), cfg.get('weekly_day')); return
     rows=redash.fetch_query_results(query_id=QUERY_ID, max_retries=3)
     if rows is None:
         raise Exception('Redash payload %s fetch failed'%QUERY_ID)
@@ -265,12 +262,12 @@ _default_args={'owner':'cs_team','depends_on_past':False,
     'email_on_failure':False,'email_on_retry':False,'retries':1,'retry_delay':timedelta(minutes=2)}
 daily_dag=DAG('prod_sos_report_daily',default_args=_default_args,
     description='Daily Prod SOS success report (Overall/OW/Human) + 7-day trend, posted to Slack',
-    schedule_interval='0 * * * *',catchup=False,is_paused_upon_creation=True,
+    schedule_interval='0 10 * * *',catchup=False,is_paused_upon_creation=True,  # native 10:00 IST (was hourly tick + trigger-hour gate)
     tags=['slack','cs_reports','cs_team','prod_sos'])
 PythonOperator(task_id='build_and_post_prod_sos_report',python_callable=run_ps_report,op_kwargs={'mode':'daily'},dag=daily_dag)
 
 weekly_dag=DAG('prod_sos_report_weekly',default_args=_default_args,
     description='Weekly Prod SOS success report (Overall/OW/Human, last Mon-Sun) + 7-week trend, posted to Slack',
-    schedule_interval='0 * * * *',catchup=False,is_paused_upon_creation=True,
+    schedule_interval='0 10 * * 1',catchup=False,is_paused_upon_creation=True,  # native Mon 10:00 IST (was hourly tick + gate)
     tags=['slack','cs_reports','cs_team','prod_sos'])
 PythonOperator(task_id='build_and_post_prod_sos_report',python_callable=run_ps_report,op_kwargs={'mode':'weekly'},dag=weekly_dag)
