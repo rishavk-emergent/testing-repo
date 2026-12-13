@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 SLACK_CHANNEL_ID = os.getenv('REAL_L3_SLACK_CHANNEL', 'C0B4CHB1PRD')  # #daily-report-l3-escalations; override via env if needed
 # Team Untagged tickets post to a separate channel; defaults to the main channel until a dedicated one is set
 UNTAGGED_SLACK_CHANNEL_ID = os.getenv('REAL_L3_UNTAGGED_CHANNEL', 'C0B7TBXP60M')  # fallback if config unavailable
-CONFIG_QUERY_ID = 43625   # [RealL3] config: main_channel_id / untagged_channel_id (edit in Redash, no code push)
+CONFIG_PATH     = 'l3_reports/real_l3_open_pending.json'   # main_channel_id / untagged_channel_id (edit JSON, no code push)
 DATA_QUERY_ID   = 49749   # [RealL3] Open/Pending data (+raised_at) — Rishav-owned clone of 45385 with a raised_at column
 
 # real_l3 tag (Trinity, non-archived, singleton)
@@ -271,6 +271,7 @@ def run_real_l3_to_slack(**context):
     """
     # Lazy imports (EME-595): keep slack_config Variable.get() out of DAG-parse so a
     # transient module/token issue can't make this a Broken DAG.
+    from utils.paths import read_config
     from utils.slack import RedashClient
     from utils.slack.slack_config import SLACK_BOT_TOKEN_ALERTS as SLACK_BOT_TOKEN, REDASH_API_KEY, REDASH_BASE_URL
     from utils.slack.slack_client import SlackNotifier
@@ -279,12 +280,10 @@ def run_real_l3_to_slack(**context):
     logger.info("REAL_L3 OPEN/PENDING: QUERY & PUSH TO SLACK")
     logger.info("=" * 60)
 
-    # channels from Redash config (precedence: env override > config query > built-in default)
-    cfg = {}
-    try:
-        cfg = (RedashClient(api_key=REDASH_API_KEY, base_url=REDASH_BASE_URL).fetch_query_results(query_id=CONFIG_QUERY_ID, max_retries=3) or [{}])[0]
-    except Exception as e:
-        logger.warning("config query %s fetch failed, using defaults: %s", CONFIG_QUERY_ID, e)
+    # channels from the JSON config (precedence: env override > config file > built-in default)
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info("%s disabled via config, skipping", CONFIG_PATH); return
     main_channel     = os.getenv('REAL_L3_SLACK_CHANNEL') or cfg.get('main_channel_id') or SLACK_CHANNEL_ID
     untagged_channel = os.getenv('REAL_L3_UNTAGGED_CHANNEL') or cfg.get('untagged_channel_id') or UNTAGGED_SLACK_CHANNEL_ID
     notifier  = SlackNotifier(SLACK_BOT_TOKEN, main_channel)

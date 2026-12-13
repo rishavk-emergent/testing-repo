@@ -17,7 +17,7 @@ ARCHITECTURE (master + daily thread, like real_l3_hygiene_slack):
 WHERE THE LOGIC LIVES (all config in Redash, no code push):
   * FEED query #FEED_QUERY_ID  — qualifying users + their silent/open tickets. Tune SILENCE_HOURS
     and MIN_OPEN via the DECLAREs at the top of that query.
-  * CONFIG query #CONFIG_QUERY_ID — channel_id, cooldown_hours, master_title. Edit anytime.
+  * CONFIG data/config/l3_reports/radio_silence_ticket_alert.json — channel_id, cooldown_hours, master_title.
   * The DAG only does: read queries -> cooldown filter -> master/thread plumbing -> render -> post.
 
 State (Airflow Variables): RADIO_MASTER {ist_date: thread_ts}, RADIO_ALERTED {email: last_iso}.
@@ -32,11 +32,12 @@ from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.python import PythonOperator
 from utils.slack.slack_config import REDASH_API_KEY, REDASH_BASE_URL, SLACK_BOT_TOKEN_ALERTS as SLACK_TOKEN
+from utils.paths import read_config
 
 logger = logging.getLogger(__name__)
 
 FEED_QUERY_ID   = 42417
-CONFIG_QUERY_ID = 42418
+CONFIG_PATH     = 'l3_reports/radio_silence_ticket_alert.json'   # channel_id, cooldown_hours, master_title (edit JSON, no code push)
 MASTER_VAR      = 'RADIO_MASTER'    # {ist_date: thread_ts}
 ALERTED_VAR     = 'RADIO_ALERTED'   # {email: last_alert_iso}
 TICKET_URL      = 'https://trinity-base.int.apis.emergentagent.com/tickets/%s'
@@ -135,7 +136,9 @@ def build_master(title, ist_date):
 
 # ==================== MAIN ====================
 def run_radio_silence(**context):
-    cfg = redash_run(CONFIG_QUERY_ID)[0]
+    cfg = read_config(CONFIG_PATH)
+    if not cfg.get('enabled', True):
+        logger.info('%s disabled via config, skipping', CONFIG_PATH); return
     channel = ENV_CHANNEL or cfg['channel_id']
     cooldown_h = float(cfg.get('cooldown_hours') or 2)
     title = cfg.get('master_title') or ':satellite: *Radio Silence & Multi-Ticket Alerts*'
